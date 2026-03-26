@@ -146,6 +146,9 @@ L'application est accessible sur [http://localhost:3000](http://localhost:3000).
 
 ---
 
+
+
+
 ## Structure du projet
 
 ```
@@ -183,6 +186,100 @@ L'application est accessible sur [http://localhost:3000](http://localhost:3000).
 
 ---
 
+
+## Architecture orientée use cases
+
+Le projet suit une architecture orientée métier inspirée de la Clean Architecture et de l’architecture hexagonale.
+
+Le code est organisé par contexte métier (`expeditions`, `trajets`, `reservations`, `messagerie`, `avis`, `utilisateurs`) puis, à l’intérieur de chaque contexte, par responsabilités :
+
+- `application/` : points d’entrée externes (API, CLI, DTO, mapping)
+- `usecases/` : comportements métier
+- `domain/` : règles métier, entités, contrats
+- `infrastructure/` : accès base de données, services externes, implémentations techniques
+
+### Commandes et requêtes
+
+Le projet applique le principe CQS :
+
+- une **commande** exécute une action et modifie l’état du système
+- une **requête** lit l’état du système sans le modifier
+
+Exemples :
+- `PublierDemandeTransport` = commande
+- `ReserverTrajet` = commande
+- `ListerDemandesTransport` = requête
+- `RechercherTrajetsCompatibles` = requête
+
+### Règles d’écriture
+
+- un use case correspond à un seul comportement métier
+- un use case expose une seule méthode publique : `executer`
+- les noms des classes, fichiers et dossiers utilisent le vocabulaire métier en français
+- aucune logique métier dans les contrôleurs, pages, routes API ou composants UI
+- le domaine ne dépend jamais de l’infrastructure
+
+
+
+---
+## Structure du projet V2
+
+```txt
+.
+├── src/
+│   ├── expeditions/
+│   │   ├── application/          # API, CLI, DTO, mappers
+│   │   ├── usecases/             # Commandes et requêtes métier
+│   │   ├── domain/               # Entités, VOs, règles métier, contrats
+│   │   └── infrastructure/       # Prisma, repositories, services externes
+│   │
+│   ├── trajets/
+│   │   ├── application/
+│   │   ├── usecases/
+│   │   ├── domain/
+│   │   └── infrastructure/
+│   │
+│   ├── reservations/
+│   │   ├── application/
+│   │   ├── usecases/
+│   │   ├── domain/
+│   │   └── infrastructure/
+│   │
+│   ├── messagerie/
+│   │   ├── application/
+│   │   ├── usecases/
+│   │   ├── domain/
+│   │   └── infrastructure/
+│   │
+│   ├── avis/
+│   │   ├── application/
+│   │   ├── usecases/
+│   │   ├── domain/
+│   │   └── infrastructure/
+│   │
+│   ├── utilisateurs/
+│   │   ├── application/
+│   │   ├── usecases/
+│   │   ├── domain/
+│   │   └── infrastructure/
+│   │
+│   └── commun/
+│       ├── domain/               # Objets partagés
+│       ├── infrastructure/       # Outils techniques mutualisés
+│
+├── prisma/
+│   ├── schema.prisma             # Source de vérité BDD
+│   └── migrations/
+│
+├── docs/
+│   └── adr/
+│
+├── .env.example
+├── CONTEXT.md
+├── CHANGELOG.md
+└── README.md
+
+---
 ## Écrans de l'application (v1)
 
 **Publics**
