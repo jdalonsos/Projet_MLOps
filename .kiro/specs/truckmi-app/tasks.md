@@ -1,0 +1,391 @@
+# Plan d'implémentation — TRUCKMI
+
+## Vue d'ensemble
+
+Implémentation complète de la marketplace TRUCKMI en TypeScript / Next.js 14 App Router,
+suivant la Clean Architecture orientée use cases. Les tâches sont séquentielles et chaque
+étape s'appuie sur la précédente. Aucun code orphelin — tout est câblé à la fin de chaque
+groupe de tâches.
+
+## Tâches
+
+- [x] 1. Initialisation du projet Next.js 14 et configuration de la stack
+  - Créer le projet Next.js 14 avec App Router, TypeScript strict, Tailwind CSS et ESLint
+  - Installer les dépendances : `@prisma/client prisma`, `@supabase/supabase-js @supabase/ssr`, `zod`, `resend`, `react-hook-form @hookform/resolvers`, `shadcn/ui`
+  - Installer les dépendances de dev : `vitest @vitest/ui fast-check`, `@types/node`
+  - Configurer `tsconfig.json` avec `strict: true` et l'alias `@/` pointant vers la racine
+  - Créer `.env.example` avec toutes les variables : `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL`, `DIRECT_URL`, `RESEND_API_KEY`, `NEXT_PUBLIC_APP_URL`
+  - Configurer `vitest.config.ts` avec l'environnement `node` et le pattern `**/*.test.ts`
+  - Initialiser shadcn/ui (`npx shadcn-ui@latest init`) et ajouter les composants : `button`, `input`, `label`, `form`, `card`, `badge`, `textarea`, `select`, `separator`, `avatar`
+  - _Exigences : toutes (infrastructure de base)_
+
+- [x] 2. Schéma Prisma et configuration base de données
+  - Créer `prisma/schema.prisma` avec le schéma complet : enums (`RoleUtilisateur`, `TypeVehicule`, `StatutTrajet`, `StatutDemande`, `StatutReservation`), modèles (`User`, `Vehicle`, `Trip`, `ShipmentRequest`, `Booking`, `Message`, `Review`) avec toutes les relations et contraintes d'unicité
+  - Configurer le datasource PostgreSQL avec `url = env("DATABASE_URL")` et `directUrl = env("DIRECT_URL")`
+  - Créer `lib/prisma.ts` — singleton `PrismaClient` avec pattern `globalThis` pour éviter les instances multiples en développement
+  - _Exigences : 4.1, 5.1, 6.1, 9.1, 11.1, 12.1_
+
+- [ ] 3. Infrastructure commune
+  - [ ] 3.1 Créer les clients Supabase
+    - Créer `lib/supabase/server.ts` — client serveur avec `createServerClient` de `@supabase/ssr` (cookies Next.js)
+    - Créer `lib/supabase/client.ts` — client navigateur avec `createBrowserClient` de `@supabase/ssr`
+    - _Exigences : 1.2, 2.1, 2.3_
+  - [~] 3.2 Créer les types et primitives du domaine commun
+    - Créer `src/commun/domain/ErreurMetier.ts` — classe `ErreurMetier extends Error` avec les 10 codes d'erreur métier
+    - Créer `src/commun/domain/ResultatUseCase.ts` — type union `ResultatUseCase<T>` (`succes: true; valeur: T` | `succes: false; erreur: ErreurMetier`)
+    - Créer `src/commun/domain/INotificateur.ts` — interface avec les méthodes : `notifierBienvenue`, `notifierNouvelleReservation`, `notifierChangementStatut`, `notifierNouveauMessage`
+    - _Exigences : 1.3, 1.4, 9.3, 10.5, 13.5_
+  - [~] 3.3 Créer le notificateur Resend
+    - Créer `src/commun/infrastructure/ResendNotificateur.ts` — implémentation de `INotificateur` avec Resend, tous les emails en français, chaque appel enveloppé dans try/catch indépendant
+    - _Exigences : 1.5, 9.4, 10.4, 11.5, 13.1, 13.2, 13.3, 13.4, 13.5, 13.6_
+  - [~] 3.4 Créer les schémas Zod partagés
+    - Créer `lib/validations.ts` avec tous les schémas : `schemaInscription`, `schemaCreerDemande`, `schemaCreerTrajet`, `schemaRechercherTrajets`, `schemaCreerReservation`, `schemaChangerStatut`, `schemaEnvoyerMessage`, `schemaSoumettreAvis`, `schemaAjouterVehicule`
+    - _Exigences : 1.4, 1.7, 4.2, 4.3, 4.4, 5.2, 5.4, 6.2, 9.2, 11.6, 12.2_
+  - [ ]* 3.5 Écrire les tests de propriétés pour les schémas Zod partagés
+    - **Propriété 3 : Rejet des mots de passe trop courts**
+    - **Valide : Exigences 1.7**
+    - **Propriété 17 : Rejet des messages vides**
+    - **Valide : Exigences 11.6**
+    - **Propriété 19 : Note d'avis dans l'intervalle [1, 5]**
+    - **Valide : Exigences 12.2**
+    - Fichier : `lib/__tests__/validations.property.test.ts`
+  - [~] 3.6 Créer `lib/utils.ts` et `types/index.ts`
+    - Créer `lib/utils.ts` — utilitaires : `mapCodeErreurVersStatutHTTP(code)` retournant le statut HTTP correspondant, `cn()` pour Tailwind
+    - Créer `types/index.ts` — types TypeScript partagés (DTO réexportés, types de session)
+    - _Exigences : toutes (infrastructure transverse)_
+
+- [ ] 4. Contexte utilisateurs — domaine et use cases
+  - [~] 4.1 Créer le domaine utilisateurs
+    - Créer `src/utilisateurs/domain/RoleUtilisateur.ts` — enum et type guard `estTransporteur(role)`, `estExpediteur(role)`
+    - Créer `src/utilisateurs/domain/TypeVehicule.ts` — enum TypeVehicule
+    - Créer `src/utilisateurs/domain/Utilisateur.ts` — entité Utilisateur avec ses champs
+    - Créer `src/utilisateurs/domain/Vehicule.ts` — entité Vehicule
+    - Créer `src/utilisateurs/domain/IUtilisateurRepository.ts` — interface avec : `creer`, `trouverParId`, `trouverParEmail`, `mettreAJour`, `ajouterVehicule`, `listerVehicules`
+    - _Exigences : 1.1, 1.2, 3.1, 3.2, 3.3, 6.1, 6.3_
+  - [~] 4.2 Créer les DTOs et le service Auth
+    - Créer `src/utilisateurs/application/dto/UtilisateurDTO.ts`, `InscrireUtilisateurDTO.ts`, `VehiculeDTO.ts`
+    - Créer `src/utilisateurs/infrastructure/SupabaseAuthService.ts` — wrapping de Supabase Auth pour inscription/connexion
+    - _Exigences : 1.2, 2.1_
+  - [~] 4.3 Implémenter le use case `InscrireUtilisateur`
+    - Créer `src/utilisateurs/usecases/InscrireUtilisateur.ts` — créer le compte Supabase Auth puis l'entrée Prisma `User` avec le même `id`, retourner `UtilisateurDTO`
+    - _Exigences : 1.1, 1.2, 1.5, 1.6_
+  - [ ]* 4.4 Écrire les tests de propriétés pour `InscrireUtilisateur`
+    - **Propriété 1 : Invariant de rôle à l'inscription**
+    - **Valide : Exigences 1.1, 1.2**
+    - **Propriété 2 : Cohérence identifiant Auth / Prisma**
+    - **Valide : Exigences 1.2**
+    - Fichier : `src/utilisateurs/usecases/__tests__/InscrireUtilisateur.property.test.ts`
+  - [~] 4.5 Implémenter les use cases `MettreAJourProfil`, `AjouterVehicule`, `ObtenirProfilPublic`
+    - Créer `src/utilisateurs/usecases/MettreAJourProfil.ts` — mettre à jour prénom/nom, retourner `UtilisateurDTO`
+    - Créer `src/utilisateurs/usecases/AjouterVehicule.ts` — vérifier unicité immatriculation par transporteur, créer le véhicule
+    - Créer `src/utilisateurs/usecases/ObtenirProfilPublic.ts` — retourner profil avec note moyenne calculée et liste des avis
+    - _Exigences : 6.1, 6.2, 6.4, 14.1, 14.2, 14.3, 14.4_
+  - [ ]* 4.6 Écrire le test de propriété pour `AjouterVehicule`
+    - **Propriété 8 : Unicité d'immatriculation par transporteur**
+    - **Valide : Exigences 6.4**
+    - Fichier : `src/utilisateurs/usecases/__tests__/AjouterVehicule.property.test.ts`
+  - [~] 4.7 Implémenter `PrismaUtilisateurRepository`
+    - Créer `src/utilisateurs/infrastructure/PrismaUtilisateurRepository.ts` — implémentation complète de `IUtilisateurRepository` avec Prisma
+    - _Exigences : 1.2, 6.1, 14.1_
+  - [~] 4.8 Créer les contrôleurs application utilisateurs
+    - Créer `src/utilisateurs/application/InscrireUtilisateurControleur.ts`
+    - Créer `src/utilisateurs/application/MettreAJourProfilControleur.ts`
+    - Créer `src/utilisateurs/application/AjouterVehiculeControleur.ts`
+    - _Exigences : 1.1, 6.1, 14.2_
+  - [ ]* 4.9 Écrire le test de propriété pour le contrôle d'accès par rôle
+    - **Propriété 4 : Contrôle d'accès par rôle**
+    - **Valide : Exigences 3.1, 3.2, 3.3, 3.4, 3.5**
+    - Fichier : `src/utilisateurs/usecases/__tests__/ControleAcces.property.test.ts`
+
+- [ ] 5. Contexte utilisateurs — API Routes et composants UI
+  - [~] 5.1 Créer les API Routes utilisateurs
+    - Créer `app/api/utilisateurs/route.ts` — `POST` inscription (sans auth) : valider avec `schemaInscription`, appeler `InscrireUtilisateurControleur`
+    - Créer `app/api/utilisateurs/[id]/route.ts` — `GET` profil public (sans auth), `PATCH` modifier profil (auth requise, propriétaire uniquement)
+    - Créer `app/api/vehicules/route.ts` — `POST` ajouter véhicule (auth requise, rôle CARRIER ou BOTH)
+    - _Exigences : 1.1, 1.2, 3.4, 6.1, 14.2_
+  - [~] 5.2 Créer les composants UI utilisateurs
+    - Créer `components/utilisateurs/FormulaireInscription.tsx` — formulaire avec react-hook-form + zodResolver, champs email/mot de passe/prénom/nom/rôle (3 options), états idle/loading/success/error
+    - Créer `components/utilisateurs/ProfilUtilisateur.tsx` — affichage prénom, nom, note moyenne, nombre d'avis, date d'inscription, liste véhicules si transporteur
+    - Créer `components/utilisateurs/FormulaireVehicule.tsx` — formulaire ajout véhicule avec sélecteur type (CAR/VAN/TRUCK), marque, modèle, immatriculation
+    - _Exigences : 1.1, 6.2, 14.1, 14.3_
+
+- [ ] 6. Checkpoint — Vérifier la base
+  - Vérifier que `npx prisma generate` s'exécute sans erreur
+  - Vérifier que `npm run typecheck` passe sans erreur TypeScript
+  - S'assurer que tous les tests de propriétés des tâches 3 et 4 passent avec `npx vitest --run`
+  - Demander à l'utilisateur si des ajustements sont nécessaires avant de continuer.
+
+- [ ] 7. Contexte expéditions — domaine, use cases, API et composants
+  - [~] 7.1 Créer le domaine expéditions
+    - Créer `src/expeditions/domain/StatutDemande.ts` — enum `StatutDemande` (OPEN, MATCHED, DONE, CANCELLED)
+    - Créer `src/expeditions/domain/Demande.ts` — entité Demande avec tous ses champs
+    - Créer `src/expeditions/domain/IDemandeRepository.ts` — interface avec : `creer`, `trouverParId`, `listerParExpediteur`, `mettreAJourStatut`
+    - Créer `src/expeditions/application/dto/DemandeDTO.ts` et `CreerDemandeDTO.ts`
+    - _Exigences : 4.1, 4.2, 4.5, 4.6_
+  - [~] 7.2 Implémenter les use cases expéditions
+    - Créer `src/expeditions/usecases/PublierDemande.ts` — vérifier rôle SENDER/BOTH, créer la demande avec statut OPEN et `senderId = expediteurId`
+    - Créer `src/expeditions/usecases/AnnulerDemande.ts` — vérifier propriétaire, vérifier statut OPEN, passer à CANCELLED
+    - Créer `src/expeditions/usecases/ListerDemandesExpediteur.ts` — retourner les demandes triées par `createdAt` décroissant
+    - _Exigences : 4.1, 4.5, 4.6, 15.1, 15.2_
+  - [ ]* 7.3 Écrire les tests de propriétés pour les use cases expéditions
+    - **Propriété 5 : Statut initial OPEN et senderId correct**
+    - **Valide : Exigences 4.1, 4.2**
+    - **Propriété 7 : Round trip création → liste (demandes)**
+    - **Valide : Exigences 4.5**
+    - **Propriété 23 : Tri des listes — demandes par createdAt décroissant**
+    - **Valide : Exigences 15.1**
+    - Fichier : `src/expeditions/usecases/__tests__/PublierDemande.property.test.ts` et `ListerDemandes.property.test.ts`
+  - [~] 7.4 Implémenter `PrismaDemandeRepository` et les contrôleurs
+    - Créer `src/expeditions/infrastructure/PrismaDemandeRepository.ts` — implémentation complète de `IDemandeRepository`
+    - Créer `src/expeditions/application/PublierDemandeControleur.ts`, `AnnulerDemandeControleur.ts`, `ListerDemandesControleur.ts`
+    - _Exigences : 4.1, 4.5, 4.6_
+  - [~] 7.5 Créer les API Routes expéditions
+    - Créer `app/api/expeditions/route.ts` — `GET` mes demandes (auth, rôle SENDER/BOTH), `POST` créer demande (auth, rôle SENDER/BOTH, valider avec `schemaCreerDemande`)
+    - Créer `app/api/expeditions/[id]/route.ts` — `PATCH` annuler demande (auth, propriétaire uniquement)
+    - _Exigences : 3.5, 4.1, 4.6_
+  - [~] 7.6 Créer les composants UI expéditions
+    - Créer `components/expeditions/FormulaireNouvelleExpedition.tsx` — formulaire avec tous les champs requis (ville départ/arrivée, date, poids, volume, type marchandise, description optionnelle), validation Zod côté client
+    - Créer `components/expeditions/ListeExpeditions.tsx` — liste des demandes avec statut coloré (badge), actions contextuelles (annuler si OPEN)
+    - _Exigences : 4.2, 4.3, 4.4, 4.5, 4.6_
+
+- [ ] 8. Contexte trajets — domaine, use cases, API et composants
+  - [~] 8.1 Créer le domaine trajets
+    - Créer `src/trajets/domain/StatutTrajet.ts` — enum `StatutTrajet` (OPEN, FULL, DONE, CANCELLED)
+    - Créer `src/trajets/domain/Trajet.ts` — entité Trajet avec tous ses champs dont `disponibleKg` et `disponibleM3`
+    - Créer `src/trajets/domain/ITrajetRepository.ts` — interface avec : `creer`, `trouverParId`, `rechercher`, `listerParTransporteur`, `mettreAJourStatut`, `mettreAJourCapacite`
+    - Créer `src/trajets/application/dto/TrajetDTO.ts`, `CreerTrajetDTO.ts`, `RechercherTrajetsDTO.ts`
+    - _Exigences : 5.1, 5.2, 5.5, 5.6, 7.2, 7.4_
+  - [~] 8.2 Implémenter les use cases trajets
+    - Créer `src/trajets/usecases/PublierTrajet.ts` — vérifier rôle CARRIER/BOTH, vérifier qu'un véhicule existe, créer le trajet avec statut OPEN, `disponibleKg = capaciteKg`, `disponibleM3 = capaciteM3`
+    - Créer `src/trajets/usecases/AnnulerTrajet.ts` — vérifier propriétaire, vérifier statut OPEN, passer à CANCELLED
+    - Créer `src/trajets/usecases/RechercherTrajets.ts` — filtrer par villeDepart, villeArrivee (insensible à la casse), date optionnelle, capaciteMinKg, capaciteMinM3, prixMax, retourner uniquement les trajets OPEN
+    - Créer `src/trajets/usecases/ListerTrajetsTransporteur.ts` — retourner les trajets triés par `dateTrajet` croissant
+    - _Exigences : 5.1, 5.3, 5.5, 5.6, 7.2, 7.5, 8.2, 8.3, 8.4, 16.1, 16.2_
+  - [ ]* 8.3 Écrire les tests de propriétés pour les use cases trajets
+    - **Propriété 5 : Statut initial OPEN et carrierId correct (trajets)**
+    - **Valide : Exigences 5.1, 5.2**
+    - **Propriété 6 : Capacité strictement positive à la création**
+    - **Valide : Exigences 5.4**
+    - **Propriété 7 : Round trip création → liste (trajets)**
+    - **Valide : Exigences 5.5**
+    - **Propriété 9 : Résultats de recherche = sous-ensemble des trajets OPEN**
+    - **Valide : Exigences 7.2, 7.5**
+    - **Propriété 10 : Filtrage de capacité — invariant de borne inférieure**
+    - **Valide : Exigences 8.2, 8.3, 8.4**
+    - **Propriété 23 : Tri des listes — trajets par dateTrajet croissant**
+    - **Valide : Exigences 16.1**
+    - Fichier : `src/trajets/usecases/__tests__/PublierTrajet.property.test.ts` et `RechercherTrajets.property.test.ts`
+  - [~] 8.4 Implémenter `PrismaTrajetRepository` et les contrôleurs
+    - Créer `src/trajets/infrastructure/PrismaTrajetRepository.ts` — implémentation complète de `ITrajetRepository`, la méthode `rechercher` utilise `where` Prisma avec filtres combinés
+    - Créer `src/trajets/application/PublierTrajetControleur.ts`, `RechercherTrajetsControleur.ts`
+    - _Exigences : 5.1, 7.2, 8.2_
+  - [~] 8.5 Créer les API Routes trajets
+    - Créer `app/api/trajets/route.ts` — `GET` rechercher trajets (sans auth, query params validés avec `schemaRechercherTrajets`), `POST` créer trajet (auth, rôle CARRIER/BOTH, valider avec `schemaCreerTrajet`)
+    - Créer `app/api/trajets/[id]/route.ts` — `GET` détail trajet (sans auth), `PATCH` annuler trajet (auth, propriétaire uniquement)
+    - _Exigences : 3.4, 5.1, 5.6, 7.1, 7.2_
+  - [~] 8.6 Créer les composants UI trajets
+    - Créer `components/trajets/FormulaireNouveauTrajet.tsx` — formulaire avec sélecteur de véhicule (liste des véhicules du transporteur), tous les champs requis, validation Zod côté client
+    - Créer `components/trajets/CarteTrajet.tsx` — carte affichant ville départ/arrivée, date, capacité disponible kg/m³, prix indicatif, note moyenne du transporteur, bouton "Réserver"
+    - Créer `components/trajets/ListeTrajets.tsx` — liste de `CarteTrajet`, message si aucun résultat
+    - _Exigences : 5.2, 5.3, 7.4, 8.1_
+
+- [ ] 9. Contexte réservations — domaine, use cases, API et composants
+  - [~] 9.1 Créer le domaine réservations
+    - Créer `src/reservations/domain/StatutReservation.ts` — enum `StatutReservation` (PENDING, ACCEPTED, REFUSED, CANCELLED, DELIVERED)
+    - Créer `src/reservations/domain/TransitionStatut.ts` — map `TRANSITIONS_VALIDES` et fonction `validerTransition(actuel, suivant): boolean`
+    - Créer `src/reservations/domain/Reservation.ts` — entité Reservation
+    - Créer `src/reservations/domain/IReservationRepository.ts` — interface avec : `creer`, `trouverParId`, `trouverParTrajetEtDemande`, `mettreAJourStatut`, `listerParExpediteur`, `listerParTransporteur`
+    - Créer `src/reservations/application/dto/ReservationDTO.ts` et `CreerReservationDTO.ts`
+    - _Exigences : 9.1, 10.1, 10.2, 10.3, 10.5, 10.6_
+  - [ ]* 9.2 Écrire le test de propriété pour les transitions de statut
+    - **Propriété 14 : Transitions de statut valides pour une Réservation**
+    - **Valide : Exigences 10.1, 10.2, 10.3, 10.5, 10.6**
+    - Fichier : `src/reservations/domain/__tests__/TransitionStatut.property.test.ts`
+  - [~] 9.3 Implémenter le use case `CreerReservation`
+    - Créer `src/reservations/usecases/CreerReservation.ts` — vérifier statut OPEN du trajet, vérifier capacité disponible (kg ET m³), vérifier absence de doublon (trajetId + demandeId), créer avec statut PENDING, notifier le transporteur (non bloquant)
+    - _Exigences : 9.1, 9.2, 9.3, 9.4, 9.5, 9.6_
+  - [ ]* 9.4 Écrire les tests de propriétés pour `CreerReservation`
+    - **Propriété 11 : Invariant de capacité lors d'une réservation**
+    - **Valide : Exigences 9.2, 9.3**
+    - **Propriété 12 : Statut initial PENDING et unicité de réservation**
+    - **Valide : Exigences 9.1, 9.6**
+    - **Propriété 13 : Rejet de réservation sur trajet indisponible**
+    - **Valide : Exigences 9.5**
+    - Fichier : `src/reservations/usecases/__tests__/CreerReservation.property.test.ts`
+  - [~] 9.5 Implémenter les use cases de changement de statut
+    - Créer `src/reservations/usecases/AccepterReservation.ts` — vérifier transporteurId = carrierId du trajet, valider transition PENDING→ACCEPTED, mettre à jour statut Réservation à ACCEPTED, mettre à jour statut Demande à MATCHED, notifier l'expéditeur
+    - Créer `src/reservations/usecases/RefuserReservation.ts` — vérifier transporteurId, valider transition PENDING→REFUSED, notifier l'expéditeur
+    - Créer `src/reservations/usecases/LivrerReservation.ts` — vérifier transporteurId, valider transition ACCEPTED→DELIVERED, mettre à jour statut Réservation à DELIVERED, mettre à jour statut Demande à DONE, notifier l'expéditeur
+    - Créer `src/reservations/usecases/AnnulerReservation.ts` — vérifier expediteurId, valider transition (PENDING ou ACCEPTED)→CANCELLED, notifier le transporteur
+    - _Exigences : 10.1, 10.2, 10.3, 10.4, 10.5, 10.6_
+  - [ ]* 9.6 Écrire le test de propriété pour la cohérence statuts Réservation/Demande
+    - **Propriété 15 : Cohérence statut Réservation / statut Demande**
+    - **Valide : Exigences 10.1, 10.3**
+    - Fichier : `src/reservations/usecases/__tests__/AccepterReservation.property.test.ts`
+  - [ ]* 9.7 Écrire le test de propriété pour le filtrage des réservations actives
+    - **Propriété 24 : Filtrage des réservations actives par statut**
+    - **Valide : Exigences 15.3, 16.3**
+    - Fichier : `src/reservations/usecases/__tests__/ListerReservations.property.test.ts`
+  - [~] 9.8 Implémenter `PrismaReservationRepository` et les contrôleurs
+    - Créer `src/reservations/infrastructure/PrismaReservationRepository.ts` — implémentation complète, la méthode `mettreAJourStatut` met à jour aussi la capacité disponible du trajet si nécessaire (ACCEPTED réduit, CANCELLED libère)
+    - Créer `src/reservations/application/CreerReservationControleur.ts` et `ChangerStatutReservationControleur.ts`
+    - _Exigences : 9.1, 10.1, 10.6_
+  - [~] 9.9 Créer les API Routes réservations
+    - Créer `app/api/reservations/route.ts` — `POST` créer réservation (auth, rôle SENDER/BOTH, valider avec `schemaCreerReservation`)
+    - Créer `app/api/reservations/[id]/route.ts` — `GET` détail réservation (auth, participant uniquement)
+    - Créer `app/api/reservations/[id]/statut/route.ts` — `PATCH` changer statut (auth, participant selon rôle, valider avec `schemaChangerStatut`)
+    - _Exigences : 3.4, 3.5, 9.1, 10.1, 10.2, 10.3, 10.6_
+  - [~] 9.10 Créer les composants UI réservations
+    - Créer `components/reservations/BoutonReserver.tsx` — bouton client avec modal de confirmation, sélecteur de demande (liste des demandes OPEN de l'expéditeur), champs poids/volume
+    - Créer `components/reservations/ListeReservations.tsx` — liste des réservations avec statut coloré
+    - Créer `components/reservations/ActionsReservation.tsx` — boutons contextuels selon rôle et statut : Accepter/Refuser (transporteur, PENDING), Livrer (transporteur, ACCEPTED), Annuler (expéditeur, PENDING/ACCEPTED)
+    - _Exigences : 9.1, 10.1, 10.2, 10.3, 10.6_
+
+- [ ] 10. Checkpoint — Vérifier le cœur métier
+  - Vérifier que `npm run typecheck` passe sans erreur
+  - Vérifier que tous les tests de propriétés des tâches 7, 8 et 9 passent avec `npx vitest --run`
+  - Demander à l'utilisateur si des ajustements sont nécessaires avant de continuer.
+
+- [ ] 11. Contexte messagerie — domaine, use cases, API et composants
+  - [~] 11.1 Créer le domaine messagerie
+    - Créer `src/messagerie/domain/Message.ts` — entité Message
+    - Créer `src/messagerie/domain/IMessageRepository.ts` — interface avec : `creer`, `listerParReservation`
+    - Créer `src/messagerie/application/dto/MessageDTO.ts` et `EnvoyerMessageDTO.ts`
+    - _Exigences : 11.1, 11.2_
+  - [~] 11.2 Implémenter les use cases messagerie
+    - Créer `src/messagerie/usecases/EnvoyerMessage.ts` — vérifier que l'expéditeur est participant à la réservation (expediteurId = expediteur OU transporteur de la réservation), créer le message, notifier le destinataire (non bloquant)
+    - Créer `src/messagerie/usecases/ListerMessages.ts` — vérifier que l'utilisateur est participant, retourner les messages triés par `createdAt` croissant
+    - _Exigences : 11.1, 11.2, 11.3, 11.4, 11.5_
+  - [ ]* 11.3 Écrire les tests de propriétés pour la messagerie
+    - **Propriété 16 : Accès à la messagerie réservé aux participants**
+    - **Valide : Exigences 11.3, 11.4**
+    - **Propriété 18 : Ordre chronologique des messages**
+    - **Valide : Exigences 11.2**
+    - Fichier : `src/messagerie/usecases/__tests__/EnvoyerMessage.property.test.ts` et `ListerMessages.property.test.ts`
+  - [~] 11.4 Implémenter `PrismaMessageRepository` et les contrôleurs
+    - Créer `src/messagerie/infrastructure/PrismaMessageRepository.ts` — `listerParReservation` avec `orderBy: { createdAt: 'asc' }`
+    - Créer `src/messagerie/application/EnvoyerMessageControleur.ts` et `ListerMessagesControleur.ts`
+    - _Exigences : 11.1, 11.2_
+  - [~] 11.5 Créer les API Routes messagerie
+    - Créer `app/api/messages/route.ts` — `GET` lister messages (auth, query param `reservationId`, participant uniquement), `POST` envoyer message (auth, participant uniquement, valider avec `schemaEnvoyerMessage`)
+    - _Exigences : 11.1, 11.3, 11.4, 11.6_
+  - [~] 11.6 Créer les composants UI messagerie
+    - Créer `components/messagerie/FilConversation.tsx` — liste des messages avec alignement gauche/droite selon expéditeur, horodatage, polling toutes les 5 secondes via `useEffect` + `setInterval`
+    - Créer `components/messagerie/FormulaireMessage.tsx` — textarea avec validation (non vide), bouton envoyer, reset après envoi
+    - _Exigences : 11.1, 11.2, 11.6_
+
+- [ ] 12. Contexte avis — domaine, use cases, API et composants
+  - [~] 12.1 Créer le domaine avis
+    - Créer `src/avis/domain/Note.ts` — value object `Note` avec constructeur privé et méthode statique `creer(valeur)` qui rejette tout entier hors [1, 5]
+    - Créer `src/avis/domain/Avis.ts` — entité Avis
+    - Créer `src/avis/domain/IAvisRepository.ts` — interface avec : `creer`, `trouverParReservationEtAuteur`, `listerParDestinataire`
+    - Créer `src/avis/application/dto/AvisDTO.ts` et `SoumettreAvisDTO.ts`
+    - _Exigences : 12.1, 12.2, 12.4_
+  - [~] 12.2 Implémenter les use cases avis
+    - Créer `src/avis/usecases/SoumettreAvis.ts` — vérifier que la réservation a le statut DELIVERED, vérifier que l'auteur est participant, vérifier absence de doublon (reservationId + auteurId), créer l'avis
+    - Créer `src/avis/usecases/ListerAvisUtilisateur.ts` — retourner les avis reçus par un utilisateur avec note et commentaire
+    - _Exigences : 12.1, 12.3, 12.4, 12.5, 12.6_
+  - [ ]* 12.3 Écrire les tests de propriétés pour les avis
+    - **Propriété 19 : Note d'avis dans l'intervalle [1, 5] (value object Note)**
+    - **Valide : Exigences 12.2**
+    - **Propriété 20 : Idempotence de la soumission d'avis**
+    - **Valide : Exigences 12.4**
+    - **Propriété 21 : Avis uniquement sur réservation livrée**
+    - **Valide : Exigences 12.1, 12.3**
+    - Fichier : `src/avis/domain/__tests__/Note.property.test.ts` et `src/avis/usecases/__tests__/SoumettreAvis.property.test.ts`
+  - [~] 12.4 Implémenter `PrismaAvisRepository` et les contrôleurs
+    - Créer `src/avis/infrastructure/PrismaAvisRepository.ts` — implémentation complète, `listerParDestinataire` inclut auteur et commentaire
+    - Créer `src/avis/application/SoumettreAvisControleur.ts`
+    - _Exigences : 12.1, 12.5_
+  - [~] 12.5 Créer l'API Route avis
+    - Créer `app/api/avis/route.ts` — `POST` soumettre avis (auth, participant uniquement, valider avec `schemaSoumettreAvis`)
+    - _Exigences : 12.1, 12.6_
+  - [~] 12.6 Créer les composants UI avis
+    - Créer `components/avis/FormulaireAvis.tsx` — formulaire avec sélecteur de note (1-5 étoiles cliquables), champ commentaire, affiché uniquement si réservation DELIVERED et pas encore d'avis soumis
+    - Créer `components/avis/ListeAvis.tsx` — liste des avis avec note (étoiles), commentaire, prénom de l'auteur, date
+    - _Exigences : 12.1, 12.2, 12.5_
+
+- [ ] 13. Test de propriété pour la résilience des notifications email
+  - [ ]* 13.1 Écrire le test de propriété pour la résilience Resend
+    - **Propriété 22 : Résilience aux échecs d'envoi d'email**
+    - **Valide : Exigences 13.5**
+    - Mocker `ResendNotificateur` pour simuler des échecs aléatoires, vérifier que l'opération principale (créer réservation, changer statut, envoyer message) réussit malgré l'échec email
+    - Fichier : `src/commun/infrastructure/__tests__/ResendNotificateur.property.test.ts`
+
+- [ ] 14. Pages Next.js — authentification
+  - [~] 14.1 Créer les pages d'authentification
+    - Créer `app/(auth)/inscription/page.tsx` — Server Component qui rend `FormulaireInscription`, redirection vers tableau de bord si déjà connecté
+    - Créer `app/(auth)/connexion/page.tsx` — formulaire de connexion email/mot de passe, appel Supabase Auth côté client, redirection vers tableau de bord après succès, message d'erreur générique si échec
+    - _Exigences : 1.1, 1.6, 2.1, 2.2, 2.4_
+  - [~] 14.2 Créer le middleware de protection des routes
+    - Créer `middleware.ts` à la racine — utiliser `@supabase/ssr` pour vérifier la session, rediriger vers `/connexion` si non authentifié sur les routes `/(dashboard)/*`
+    - _Exigences : 2.3, 2.5_
+
+- [ ] 15. Pages Next.js — publiques
+  - [~] 15.1 Créer la page d'accueil
+    - Créer `app/(public)/page.tsx` — présentation du concept TRUCKMI, formulaire de recherche rapide (ville départ/arrivée), liens vers inscription/connexion
+    - _Exigences : 7.1_
+  - [~] 15.2 Créer la page de recherche
+    - Créer `app/(public)/recherche/page.tsx` — Server Component qui lit les query params, appelle `RechercherTrajets` use case, rend `ListeTrajets` avec les résultats, affiche message si aucun résultat
+    - Inclure les filtres capacité min kg/m³ et prix max sous forme de formulaire GET
+    - _Exigences : 7.1, 7.2, 7.3, 7.4, 7.5, 8.1, 8.2, 8.3, 8.4_
+
+- [ ] 16. Pages Next.js — dashboard expéditeur
+  - [~] 16.1 Créer le tableau de bord expéditeur
+    - Créer `app/(dashboard)/expediteur/page.tsx` — Server Component, vérifier rôle SENDER/BOTH, afficher `ListeExpeditions` (demandes triées par createdAt desc) et `ListeReservations` (réservations PENDING/ACCEPTED)
+    - _Exigences : 3.1, 15.1, 15.2, 15.3_
+  - [~] 16.2 Créer la page nouvelle demande
+    - Créer `app/(dashboard)/expediteur/nouvelle-demande/page.tsx` — rend `FormulaireNouvelleExpedition`, redirection vers dashboard après succès
+    - _Exigences : 4.1, 4.2_
+  - [~] 16.3 Créer la page détail demande
+    - Créer `app/(dashboard)/expediteur/demandes/[id]/page.tsx` — Server Component, afficher détail de la demande, liste des réservations associées avec `ActionsReservation`, fil de messagerie si réservation ACCEPTED
+    - _Exigences : 15.4_
+
+- [ ] 17. Pages Next.js — dashboard transporteur
+  - [~] 17.1 Créer le tableau de bord transporteur
+    - Créer `app/(dashboard)/transporteur/page.tsx` — Server Component, vérifier rôle CARRIER/BOTH, afficher `ListeTrajets` (trajets triés par dateTrajet asc) et réservations PENDING en attente
+    - _Exigences : 3.2, 16.1, 16.2, 16.3_
+  - [~] 17.2 Créer la page nouveau trajet
+    - Créer `app/(dashboard)/transporteur/nouveau-trajet/page.tsx` — vérifier qu'un véhicule existe (sinon afficher message + lien vers profil), rend `FormulaireNouveauTrajet`
+    - _Exigences : 5.1, 5.3_
+  - [~] 17.3 Créer la page détail trajet
+    - Créer `app/(dashboard)/transporteur/trajets/[id]/page.tsx` — Server Component, afficher détail du trajet, liste des réservations avec `ActionsReservation` (Accepter/Refuser/Livrer)
+    - _Exigences : 16.4_
+
+- [ ] 18. Pages Next.js — pages communes
+  - [~] 18.1 Créer la page détail réservation
+    - Créer `app/(dashboard)/reservations/[id]/page.tsx` — Server Component, vérifier que l'utilisateur est participant, afficher détail réservation, `ActionsReservation`, `FilConversation` + `FormulaireMessage`, `FormulaireAvis` si DELIVERED
+    - _Exigences : 15.4, 16.4_
+  - [~] 18.2 Créer la page profil
+    - Créer `app/(dashboard)/profil/page.tsx` — afficher `ProfilUtilisateur` avec données de l'utilisateur connecté, `FormulaireVehicule` si transporteur, `ListeAvis` reçus
+    - _Exigences : 14.1, 14.2, 14.3, 14.4_
+  - [~] 18.3 Créer la page de redirection tableau de bord
+    - Créer `app/(dashboard)/tableau-de-bord/page.tsx` — Server Component, lire le rôle de l'utilisateur connecté, rediriger vers `/expediteur` si SENDER, `/transporteur` si CARRIER, afficher les deux dashboards si BOTH
+    - _Exigences : 1.6, 3.1, 3.2, 3.3_
+
+- [ ] 19. Checkpoint final — Intégration complète
+  - Vérifier que `npm run typecheck` passe sans erreur TypeScript
+  - Vérifier que `npm run lint` passe sans erreur ESLint
+  - Vérifier que tous les tests de propriétés passent avec `npx vitest --run`
+  - Demander à l'utilisateur si des ajustements sont nécessaires avant de continuer.
+
+- [~] 20. Données de démo (seed)
+  - Créer `prisma/seed.ts` — script de seed avec :
+    - 2 utilisateurs SENDER (Alice, Bob)
+    - 2 utilisateurs CARRIER (Charlie avec un VAN, Diana avec un TRUCK)
+    - 1 utilisateur BOTH (Eve avec une CAR)
+    - 3 trajets OPEN avec des villes françaises réalistes (Paris→Lyon, Lyon→Marseille, Paris→Bordeaux)
+    - 2 demandes OPEN
+    - 1 réservation PENDING avec quelques messages échangés
+    - 1 réservation DELIVERED avec avis soumis des deux côtés
+  - Ajouter le script `"seed": "ts-node prisma/seed.ts"` dans `package.json`
+  - _Exigences : toutes (données de démonstration)_
+
+## Notes
+
+- Les tâches marquées `*` sont optionnelles et peuvent être ignorées pour un MVP plus rapide
+- Chaque tâche référence les exigences spécifiques pour la traçabilité
+- Les checkpoints aux tâches 6, 10 et 19 permettent une validation incrémentale
+- Les tests de propriétés utilisent fast-check avec un minimum de 100 itérations
+- Les tests unitaires couvrent les cas nominaux et les cas d'erreur spécifiques
+- Toute modification de `prisma/schema.prisma` nécessite `npx prisma generate` + `npx prisma db push`

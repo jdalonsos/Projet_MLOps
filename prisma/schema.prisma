@@ -1,0 +1,188 @@
+// prisma/schema.prisma
+// ⚠️ Source de vérité BDD — tout changement nécessite `prisma generate` + `prisma db push`
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ── ENUMS ─────────────────────────────────────────────────────────────────────
+
+enum RoleUtilisateur {
+  SENDER
+  CARRIER
+  BOTH
+}
+
+enum TypeVehicule {
+  CAR
+  VAN
+  TRUCK
+}
+
+enum StatutTrajet {
+  OPEN
+  FULL
+  DONE
+  CANCELLED
+}
+
+enum StatutDemande {
+  OPEN
+  MATCHED
+  DONE
+  CANCELLED
+}
+
+enum StatutReservation {
+  PENDING
+  ACCEPTED
+  REFUSED
+  CANCELLED
+  DELIVERED
+}
+
+// ── MODÈLES ───────────────────────────────────────────────────────────────────
+
+model User {
+  id        String          @id @default(uuid())
+  email     String          @unique
+  prenom    String
+  nom       String
+  role      RoleUtilisateur
+  createdAt DateTime        @default(now())
+  updatedAt DateTime        @updatedAt
+
+  // Relations
+  vehicules            Vehicle[]
+  trajets              Trip[]
+  demandes             ShipmentRequest[]
+  reservationsEnvoyees Booking[]  @relation("ExpéditeurBookings")
+  avisRecus            Review[]   @relation("DestinataireAvis")
+  avisEmis             Review[]   @relation("AuteurAvis")
+  messagesEnvoyes      Message[]
+
+  @@map("users")
+}
+
+model Vehicle {
+  id              String       @id @default(uuid())
+  transporteurId  String
+  type            TypeVehicule
+  marque          String
+  modele          String
+  immatriculation String
+  createdAt       DateTime     @default(now())
+
+  // Relations
+  transporteur User   @relation(fields: [transporteurId], references: [id], onDelete: Cascade)
+  trajets      Trip[]
+
+  @@unique([transporteurId, immatriculation])
+  @@map("vehicles")
+}
+
+model Trip {
+  id            String       @id @default(uuid())
+  carrierId     String
+  vehiculeId    String
+  villeDepart   String
+  villeArrivee  String
+  dateTrajet    DateTime
+  capaciteKg    Float
+  capaciteM3    Float
+  disponibleKg  Float
+  disponibleM3  Float
+  prixIndicatif Float
+  statut        StatutTrajet @default(OPEN)
+  description   String?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  // Relations
+  transporteur User      @relation(fields: [carrierId], references: [id])
+  vehicule     Vehicle   @relation(fields: [vehiculeId], references: [id])
+  reservations Booking[]
+
+  @@map("trips")
+}
+
+model ShipmentRequest {
+  id              String        @id @default(uuid())
+  senderId        String
+  villeDepart     String
+  villeArrivee    String
+  dateSouhaitee   DateTime
+  poidsKg         Float
+  volumeM3        Float
+  typeMarchandise String
+  description     String?
+  statut          StatutDemande @default(OPEN)
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  // Relations
+  expediteur   User      @relation(fields: [senderId], references: [id])
+  reservations Booking[]
+
+  @@map("shipment_requests")
+}
+
+model Booking {
+  id           String            @id @default(uuid())
+  trajetId     String
+  demandeId    String
+  expediteurId String
+  poidsKg      Float
+  volumeM3     Float
+  statut       StatutReservation @default(PENDING)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+
+  // Relations
+  trajet     Trip            @relation(fields: [trajetId], references: [id])
+  demande    ShipmentRequest @relation(fields: [demandeId], references: [id])
+  expediteur User            @relation("ExpéditeurBookings", fields: [expediteurId], references: [id])
+  messages   Message[]
+  avis       Review[]
+
+  @@unique([trajetId, demandeId])
+  @@map("bookings")
+}
+
+model Message {
+  id            String   @id @default(uuid())
+  reservationId String
+  senderId      String
+  contenu       String
+  createdAt     DateTime @default(now())
+
+  // Relations
+  reservation Booking @relation(fields: [reservationId], references: [id], onDelete: Cascade)
+  expediteur  User    @relation(fields: [senderId], references: [id])
+
+  @@map("messages")
+}
+
+model Review {
+  id             String   @id @default(uuid())
+  reservationId  String
+  auteurId       String
+  destinataireId String
+  note           Int
+  commentaire    String
+  createdAt      DateTime @default(now())
+
+  // Relations
+  reservation  Booking @relation(fields: [reservationId], references: [id])
+  auteur       User    @relation("AuteurAvis", fields: [auteurId], references: [id])
+  destinataire User    @relation("DestinataireAvis", fields: [destinataireId], references: [id])
+
+  @@unique([reservationId, auteurId])
+  @@map("reviews")
+}

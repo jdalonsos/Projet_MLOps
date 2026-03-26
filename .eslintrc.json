@@ -1,0 +1,14 @@
+{
+  "extends": ["next/core-web-vitals"],
+  "rules": {
+    // Interdire any sans commentaire justificatif
+    "@typescript-eslint/no-explicit-any": "warn",
+    // Interdire les imports relatifs profonds — utiliser @/
+    "no-restricted-imports": [
+      "error",
+      {
+        "patterns": ["../../*"]
+      }
+    ]
+  }
+}
