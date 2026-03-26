@@ -278,7 +278,7 @@ Exemples :
 ├── CONTEXT.md
 ├── CHANGELOG.md
 └── README.md
-
+```
 ---
 ## Écrans de l'application (v1)
 
