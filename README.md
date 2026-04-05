@@ -157,3 +157,6 @@ Si vous voulez ensuite brancher Supabase, Prisma ou les emails, copiez `.env.exa
 - le mode le plus simple pour une demo rapide est `docker compose up --build`
 - le mode le plus pratique pour developper est `npm run dev`
 - la carte et les offres affichent des donnees fictives metier, prêtes a etre remplacees par une vraie API plus tard
+## Documentation complementaire
+
+- methode de travail IA / MLOps: [docs/vibe-coding-mlops.md](docs/vibe-coding-mlops.md)
