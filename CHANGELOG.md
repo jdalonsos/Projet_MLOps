@@ -24,12 +24,11 @@ Les entrées correspondent aux commits Conventional Commits — `feat:` → Adde
 ## [Unreleased]
 
 ### Added
-- Initialisation du projet TRUCKMI
-- Mise en place de la stack : Next.js 14, Supabase, Prisma, Tailwind, shadcn/ui
-- Configuration ESLint, Prettier, TypeScript strict
-- Structure des dossiers feature-based
-- Fichiers fondateurs : README.md, CONTEXT.md, CLAUDE.md, .env.example
-- ADR-0001 : choix de la stack technique
+- Ajouter une page d’accueil démonstrative en français
+- Ajouter les use cases métier de matching, réservation, transition de statut et avis
+- Ajouter un jeu de données de démonstration pour illustrer le flux produit
+- Ajouter des tests unitaires Vitest sur les règles métier principales
+- Corriger la configuration du projet pour le rendre réellement lançable
 
 ---
 

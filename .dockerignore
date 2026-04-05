@@ -1,0 +1,13 @@
+.git
+.gitignore
+.next
+node_modules
+coverage
+.vscode
+.kiro
+.env
+.env.local
+.codex-next-dev.log
+.codex-next-dev.err
+npm-debug.log*
+README.md

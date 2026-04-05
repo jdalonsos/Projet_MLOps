@@ -1,0 +1,21 @@
+
+> truckmi@0.1.0 dev
+> next dev
+
+  ▲ Next.js 14.2.5
+  - Local:        http://localhost:3000
+
+ ✓ Starting...
+ ✓ Ready in 3.5s
+ ○ Compiling / ...
+ ✓ Compiled / in 11.9s (653 modules)
+ GET / 200 in 97ms
+ GET / 200 in 93ms
+  ▲ Next.js 14.2.5
+  - Local:        http://localhost:3000
+
+ ✓ Starting...
+ ✓ Ready in 2.6s
+ ○ Compiling / ...
+ ✓ Compiled / in 11s (653 modules)
+ GET / 200 in 11900ms
