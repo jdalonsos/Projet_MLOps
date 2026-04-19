@@ -1,0 +1,260 @@
+// Source de vérité BDD — 7 entités : User, Vehicle, Trip, ShipmentRequest, Booking, Message, Review
+// Ne jamais modifier via Supabase Dashboard — tout changement passe par ce fichier
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+// ─────────────────────────────────────────────────────────────────
+// ÉNUMÉRATIONS
+// ─────────────────────────────────────────────────────────────────
+
+enum UserRole {
+  SENDER  // Expéditeur uniquement
+  CARRIER // Transporteur uniquement
+  BOTH    // Expéditeur et transporteur
+}
+
+enum VehicleType {
+  CAR
+  VAN
+  TRUCK
+}
+
+enum TripStatus {
+  OPEN      // Trajet disponible
+  FULL      // Capacité atteinte
+  DONE      // Trajet terminé
+  CANCELLED // Trajet annulé
+}
+
+enum ShipmentStatus {
+  OPEN      // En attente d'une mise en relation
+  MATCHED   // Une Booking ACCEPTED existe
+  DONE      // Livraison confirmée
+  CANCELLED // Demande annulée
+}
+
+enum BookingStatus {
+  PENDING   // En attente de réponse du transporteur
+  ACCEPTED  // Transporteur a accepté
+  REFUSED   // Transporteur a refusé
+  CANCELLED // Annulé par l'expéditeur
+  DELIVERED // Livraison confirmée
+}
+
+enum ModeRemiseColis {
+  MAIN_PROPRE  // Remise ou récupération en main propre
+  POINT_RELAIS // Via un point relais La Poste
+}
+
+enum PaiementStatut {
+  EN_ATTENTE // Paiement non encore effectué
+  PAYE       // Paiement confirmé via webhook Stripe
+  REMBOURSE  // Remboursé suite à une annulation
+  ECHOUE     // Échec du paiement
+}
+
+// ─────────────────────────────────────────────────────────────────
+// ENTITÉS
+// ─────────────────────────────────────────────────────────────────
+
+model PointRelais {
+  id         String  @id @default(uuid())
+  idSource   String  @unique // ID original du CSV La Poste
+  nom        String           // Libellé du point
+  type       String           // "Bureau de poste" | "Point relais" | etc.
+  adresse    String
+  complement String?
+  ville      String
+  codePostal String
+  codeInsee  String?
+  lat        Float
+  lng        Float
+
+  // Relations inverse — ShipmentRequests utilisant ce point
+  demandesRemise    ShipmentRequest[] @relation("RemiseRelais")
+  demandesLivraison ShipmentRequest[] @relation("LivraisonRelais")
+
+  @@index([ville])
+  @@index([codePostal])
+  @@map("points_relais")
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  role      UserRole
+  firstName String
+  lastName  String
+  phone     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // Parrainage
+  referralCode String? @unique // Code unique du parrain — généré à la demande
+  referredBy   String?          // Code du parrain utilisé à l'inscription (pas de FK)
+
+  // Réservation rapide — transporteurs uniquement
+  reservationRapide Boolean @default(false) // Auto-accepte les réservations sans validation manuelle
+
+  // Stripe Connect — transporteurs uniquement
+  stripeAccountId String?          // Express account ID (acct_...)
+  stripeOnboarde  Boolean @default(false) // Onboarding Stripe complété
+
+  // Relations
+  vehicles         Vehicle[]
+  trips            Trip[]
+  shipmentRequests ShipmentRequest[]
+  reviewsGiven     Review[]          @relation("ReviewAuthor")
+  reviewsReceived  Review[]          @relation("ReviewTarget")
+
+  @@map("users")
+}
+
+model Vehicle {
+  id           String      @id @default(uuid())
+  type         VehicleType
+  brand        String
+  model        String
+  licensePlate String      @unique
+  maxWeightKg  Float
+  maxVolumeM3  Float
+  createdAt    DateTime    @default(now())
+
+  // Relations
+  ownerId String
+  owner   User   @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  trips   Trip[]
+
+  @@map("vehicles")
+}
+
+model Trip {
+  id             String     @id @default(uuid())
+  cityFrom       String
+  cityTo         String
+  adresseDepart  String?    // Adresse complète de prise en charge
+  adresseArrivee String?    // Adresse complète de dépôt
+  latDepart      Float?     // Latitude du point de départ (géocodage Nominatim)
+  lngDepart      Float?     // Longitude du point de départ
+  date           DateTime
+  availableKg    Float
+  availableM3    Float
+  priceEuros     Float
+  description    String?
+  status         TripStatus @default(OPEN)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  // Relations
+  carrierId  String
+  carrier    User      @relation(fields: [carrierId], references: [id], onDelete: Cascade)
+  vehicleId  String
+  vehicle    Vehicle   @relation(fields: [vehicleId], references: [id])
+  bookings   Booking[]
+
+  @@map("trips")
+}
+
+model ShipmentRequest {
+  id          String         @id @default(uuid())
+  cityFrom    String
+  cityTo      String
+  date        DateTime
+  weightKg    Float
+  volumeM3    Float?
+  description String?
+  status      ShipmentStatus @default(OPEN)
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+
+  // Mode de remise et de livraison du colis
+  modeRemise             ModeRemiseColis @default(MAIN_PROPRE)
+  pointRelaisRemiseId    String?
+  pointRelaisRemise      PointRelais?    @relation("RemiseRelais",    fields: [pointRelaisRemiseId],    references: [id])
+  modeLivraison          ModeRemiseColis @default(MAIN_PROPRE)
+  pointRelaisLivraisonId String?
+  pointRelaisLivraison   PointRelais?    @relation("LivraisonRelais", fields: [pointRelaisLivraisonId], references: [id])
+
+  // Relations
+  senderId String
+  sender   User      @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  bookings Booking[]
+
+  @@map("shipment_requests")
+}
+
+model Booking {
+  id        String        @id @default(uuid())
+  status    BookingStatus @default(PENDING)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  // Paiement Stripe
+  paiementStatut        PaiementStatut @default(EN_ATTENTE)
+  stripeSessionId       String?        // Checkout Session ID (cs_...)
+  stripePaymentIntentId String?        // Payment Intent ID — requis pour remboursement
+
+  // Commission TRUCKMI — calculée et enregistrée lors de la création de la session de paiement
+  commissionEuros      Float? // 15 % du prix brut prélevés par TRUCKMI
+  netTransporteurEuros Float? // Prix brut − commission — versé au transporteur via Stripe Connect
+
+  // Conditions d'expédition — horodatage de l'acceptation par l'expéditeur (côté serveur)
+  conditionsAccepteesLe DateTime? // Null = non encore acceptées, rempli à la création de la réservation
+
+  // Prix calculé — prix proportionnel appliqué à cette réservation (calculé à la création)
+  prixCalculeEuros Float? // prix = prixTrajet × max(ratioKg, ratioM3)
+
+  // Motif d'annulation — renseigné si status = CANCELLED
+  motifAnnulation String? // "ANNULE_EXPEDITEUR" | "ANNULE_TRANSPORTEUR" | "NON_CONFORMITE"
+  motifDetail     String? // Description libre du motif (optionnel, fourni par le transporteur)
+
+  // Relations — entité centrale
+  tripId            String
+  trip              Trip            @relation(fields: [tripId], references: [id], onDelete: Cascade)
+  shipmentRequestId String
+  shipmentRequest   ShipmentRequest @relation(fields: [shipmentRequestId], references: [id], onDelete: Cascade)
+  messages          Message[]
+  reviews           Review[]
+
+  @@unique([tripId, shipmentRequestId]) // Une seule réservation par paire Trip/ShipmentRequest
+  @@map("bookings")
+}
+
+model Message {
+  id        String   @id @default(uuid())
+  content   String
+  createdAt DateTime @default(now())
+
+  // Relations
+  bookingId String
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  authorId  String  // ID Supabase Auth — pas de FK Prisma pour éviter la dépendance circulaire
+
+  @@map("messages")
+}
+
+model Review {
+  id        String   @id @default(uuid())
+  rating    Int      // 1 à 5
+  comment   String?
+  createdAt DateTime @default(now())
+
+  // Relations
+  bookingId String
+  booking   Booking @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  authorId  String
+  author    User    @relation("ReviewAuthor", fields: [authorId], references: [id])
+  targetId  String
+  target    User    @relation("ReviewTarget", fields: [targetId], references: [id])
+
+  @@unique([bookingId, authorId]) // Un seul avis par utilisateur par Booking
+  @@map("reviews")
+}

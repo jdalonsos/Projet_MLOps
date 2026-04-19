@@ -1,0 +1,16 @@
+# Généré automatiquement
+.next/
+out/
+node_modules/
+
+# Migrations Prisma — SQL généré, ne pas reformater
+prisma/migrations/
+
+# Fichiers Python — gérés par black/ruff
+*.py
+pyproject.toml
+
+# Fichiers de config qui ont leur propre format
+*.yaml
+*.yml
+package-lock.json

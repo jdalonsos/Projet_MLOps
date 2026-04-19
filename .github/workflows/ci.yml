@@ -1,0 +1,143 @@
+# ─────────────────────────────────────────────────────────────────
+# TRUCKMI — CI
+# Déclenché sur push et pull_request vers main et develop
+#
+# Jobs :
+#   quality     → lint + typecheck + format (Next.js / TypeScript)
+#   build       → next build (dépend de quality)
+#   test-python → ruff + pytest (parallèle, indépendant)
+# ─────────────────────────────────────────────────────────────────
+
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+# Annule les runs en cours si un nouveau push arrive sur la même branche
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# ─────────────────────────────────────────────────────────────────
+# JOB 1 — Qualité de code TypeScript / Next.js
+# ─────────────────────────────────────────────────────────────────
+jobs:
+  quality:
+    name: Qualité (lint · typecheck · format)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout du code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Installer les dépendances npm
+        run: npm ci
+
+      - name: Lint ESLint (zéro warning autorisé)
+        run: npm run lint
+
+      - name: Typecheck TypeScript (tsc --noEmit)
+        run: npm run typecheck
+
+      - name: Vérification du formatage Prettier
+        run: npm run format:check
+
+  # ─────────────────────────────────────────────────────────────────
+  # JOB 2 — Build Next.js (dépend de quality)
+  # ─────────────────────────────────────────────────────────────────
+  build:
+    name: Build Next.js
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: quality
+
+    # Variables d'env factices — suffisantes pour que next build passe
+    # Les vraies valeurs sont dans les secrets Vercel, pas ici
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key-for-ci-build-only
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      SUPABASE_SERVICE_ROLE_KEY: placeholder-service-role-key-for-ci-build-only
+      DATABASE_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
+      DIRECT_URL: postgresql://placeholder:placeholder@localhost:5432/placeholder
+      RESEND_API_KEY: re_placeholder_for_ci_build_only
+
+    steps:
+      - name: Checkout du code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Installer les dépendances npm
+        run: npm ci
+
+      - name: Build Next.js (next build)
+        run: npm run build
+
+      - name: Vérifier que le dossier .next a été généré
+        run: test -d .next && echo "Build OK — dossier .next présent"
+
+  # ─────────────────────────────────────────────────────────────────
+  # JOB 3 — Tests Python (parallèle, indépendant de quality)
+  # ─────────────────────────────────────────────────────────────────
+  test-python:
+    name: Tests Python (ruff · pytest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout du code
+        uses: actions/checkout@v4
+
+      - name: Setup Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Installer Poetry
+        uses: snok/install-poetry@v1
+        with:
+          version: latest
+          virtualenvs-create: true
+          virtualenvs-in-project: true
+
+      - name: Cache du virtualenv Poetry (.venv)
+        uses: actions/cache@v4
+        id: cache-venv
+        with:
+          path: .venv
+          key: venv-${{ runner.os }}-py3.11-${{ hashFiles('pyproject.toml', 'poetry.lock') }}
+          restore-keys: |
+            venv-${{ runner.os }}-py3.11-
+
+      - name: Installer les dépendances Python
+        if: steps.cache-venv.outputs.cache-hit != 'true'
+        run: poetry install --no-interaction
+
+      - name: Lint Python avec Ruff
+        run: poetry run ruff check scripts/
+
+      - name: Tests Python avec pytest (couverture)
+        run: poetry run pytest --cov=scripts --cov-report=term-missing --cov-report=xml
+
+      - name: Upload du rapport de couverture
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-report
+          path: coverage.xml
+          retention-days: 7

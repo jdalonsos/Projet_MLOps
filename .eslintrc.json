@@ -1,0 +1,99 @@
+{
+  "extends": [
+    "next/core-web-vitals",
+    "plugin:@typescript-eslint/recommended",
+    "plugin:import/recommended",
+    "plugin:import/typescript",
+    "prettier"
+  ],
+  "parser": "@typescript-eslint/parser",
+  "parserOptions": {
+    "project": "./tsconfig.json"
+  },
+  "plugins": ["@typescript-eslint", "import"],
+  "rules": {
+    // ── TypeScript strict ────────────────────────────────────────────────
+    // Zéro any — erreur bloquante
+    "@typescript-eslint/no-explicit-any": "error",
+    // Zéro @ts-ignore / @ts-expect-error non justifié — erreur bloquante
+    "@typescript-eslint/ban-ts-comment": [
+      "error",
+      {
+        "ts-ignore": true,
+        "ts-expect-error": "allow-with-description",
+        "ts-nocheck": true
+      }
+    ],
+    // Variables non utilisées — erreur (préfixe _ pour les ignorer volontairement)
+    "@typescript-eslint/no-unused-vars": [
+      "error",
+      { "argsIgnorePattern": "^_", "varsIgnorePattern": "^_" }
+    ],
+    // Désactive la règle JS de base au profit de la version TypeScript
+    "no-unused-vars": "off",
+
+    // ── Qualité générale ─────────────────────────────────────────────────
+    // console.log interdit en production — warning (console.error et warn autorisés)
+    "no-console": ["warn", { "allow": ["error", "warn"] }],
+    // Détecter les fetch dans useEffect — warning
+    "no-restricted-syntax": [
+      "warn",
+      {
+        "selector": "CallExpression[callee.name='useEffect'] CallExpression[callee.name='fetch']",
+        "message": "Éviter fetch dans useEffect — utiliser un Server Component ou React Query à la place."
+      },
+      {
+        "selector": "CallExpression[callee.name='useEffect'] MemberExpression[object.name='axios']",
+        "message": "Éviter axios dans useEffect — utiliser un Server Component ou React Query à la place."
+      }
+    ],
+
+    // ── Organisation des imports ─────────────────────────────────────────
+    "import/order": [
+      "error",
+      {
+        "groups": ["builtin", "external", "internal", "parent", "sibling", "index"],
+        "pathGroups": [
+          {
+            "pattern": "react",
+            "group": "external",
+            "position": "before"
+          },
+          {
+            "pattern": "next/**",
+            "group": "external",
+            "position": "before"
+          },
+          {
+            "pattern": "@/**",
+            "group": "internal",
+            "position": "after"
+          }
+        ],
+        "pathGroupsExcludedImportTypes": ["react", "next"],
+        "newlines-between": "always",
+        "alphabetize": { "order": "asc", "caseInsensitive": true }
+      }
+    ],
+    // Pas d'imports dupliqués
+    "import/no-duplicates": "error",
+    // Pas d'import de default inexistant
+    "import/default": "off"
+  },
+  "settings": {
+    "import/resolver": {
+      "typescript": {
+        "alwaysCreateNormalResolver": true,
+        "project": "./tsconfig.json"
+      }
+    }
+  },
+  "ignorePatterns": [
+    "node_modules/",
+    ".next/",
+    "out/",
+    "prisma/migrations/",
+    "*.config.js",
+    "*.config.mjs"
+  ]
+}

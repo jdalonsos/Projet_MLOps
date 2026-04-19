@@ -1,0 +1,33 @@
+# ══ Python / Poetry ══
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+.pytest_cache/
+.coverage
+htmlcov/
+.ruff_cache/
+
+# ══ Next.js ══
+.next/
+out/
+node_modules/
+
+# ══ Environnement ══
+.env
+.env.local
+.env.*.local
+
+# ══ OS ══
+.DS_Store
+Thumbs.db
+
+# ══ IDE ══
+.vscode/
+.idea/
+*.swp
+node_modules
